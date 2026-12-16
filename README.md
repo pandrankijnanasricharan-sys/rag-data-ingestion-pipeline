@@ -335,7 +335,7 @@ Additional semantic chunking and retrieval defaults are in `rag/config.py`.
 
 ## References
 
-- Sir's internship repository: <https://github.com/list-tuple/Dec2026_Internship>
+- Sir's repository: <https://github.com/list-tuple/Dec2026_Internship>
 - Gemini API documentation: <https://ai.google.dev/gemini-api/docs>
 - FAISS documentation: <https://github.com/facebookresearch/faiss>
 - Streamlit documentation: <https://docs.streamlit.io/>
