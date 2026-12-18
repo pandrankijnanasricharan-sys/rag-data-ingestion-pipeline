@@ -21,6 +21,10 @@ class GeminiClient:
     def __init__(self, settings: Settings):
         if not settings.api_key:
             raise ValueError("GEMINI_API_KEY is missing. Put it in .env or enter it in the UI.")
+        if settings.embed_dim <= 0 or settings.embed_batch_size <= 0 or settings.max_retries <= 0:
+            raise ValueError("embed_dim, embed_batch_size and max_retries must be positive.")
+        if settings.embed_min_interval < 0:
+            raise ValueError("embed_min_interval cannot be negative.")
         self.s = settings
         self.dim = settings.embed_dim
         self.client = genai.Client(api_key=settings.api_key)
@@ -80,11 +84,23 @@ class GeminiClient:
                 )
             )
             self._last_embed_call = time.monotonic()
-            vectors.extend(e.values for e in resp.embeddings)
+            returned = getattr(resp, "embeddings", None) or []
+            if len(returned) != len(batch):
+                raise RuntimeError(
+                    f"Gemini returned {len(returned)} embeddings for a batch of {len(batch)} texts."
+                )
+            for embedding in returned:
+                values = getattr(embedding, "values", None)
+                if values is None or len(values) != self.dim:
+                    actual = len(values) if values is not None else 0
+                    raise RuntimeError(f"Gemini returned an embedding with dimension {actual}; expected {self.dim}.")
+                vectors.append(values)
             if progress:
                 progress(min(i + bs, len(texts)), len(texts))
 
         arr = np.asarray(vectors, dtype=np.float32)
+        if arr.shape != (len(texts), self.dim) or not np.isfinite(arr).all():
+            raise RuntimeError("Gemini returned malformed or non-finite embedding values.")
         norms = np.linalg.norm(arr, axis=1, keepdims=True)
         norms[norms == 0] = 1.0
         return arr / norms  # truncated MRL embeddings must be re-normalised
@@ -99,7 +115,10 @@ class GeminiClient:
                 model=self.s.gen_model, contents=prompt, config=self._gen_config(system, temperature)
             )
         )
-        return (resp.text or "").strip()
+        text = (getattr(resp, "text", None) or "").strip()
+        if not text:
+            raise RuntimeError("Gemini returned an empty response. Try rephrasing the prompt.")
+        return text
 
     def generate_stream(
         self, prompt: str, system: Optional[str] = None, temperature: float = 0.2

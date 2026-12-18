@@ -3,6 +3,7 @@ from __future__ import annotations
 
 from dataclasses import replace
 from pathlib import Path
+from html import escape
 
 import streamlit as st
 
@@ -98,16 +99,22 @@ with st.sidebar:
         bar = st.progress(0.0)
         log = []
         for f in files:
-            dest = BASE.uploads_dir / Path(f.name).name
-            dest.write_bytes(f.getbuffer())
+            safe_name = Path(f.name).name
             try:
+                if f.size > 50 * 1024 * 1024:
+                    raise ValueError("Document exceeds the 50 MiB ingestion limit.")
+                safe_name = store.validate_document_name(safe_name)
+                # Keep upload writes inside the configured uploads directory.
+                BASE.uploads_dir.mkdir(parents=True, exist_ok=True)
+                dest = BASE.uploads_dir / safe_name
+                dest.write_bytes(f.getbuffer())
                 res = ingestor.ingest_path(
                     dest, force=force, strategy=strategy, chunk_size=chunk_size, overlap=overlap,
                     progress=lambda stage, frac, n=f.name: bar.progress(min(max(frac, 0.0), 1.0), text=f"{n}: {stage}"),
                 )
                 log.append(f"{'✅' if res.status == 'ingested' else '⏭️'} {res.name}: {res.status} ({res.n_chunks} chunks)")
             except Exception as e:
-                log.append(f"❌ {f.name}: {e}")
+                log.append(f"❌ {f.name}: {type(e).__name__}: {e}")
         ss.ingest_log = log
         ss.uploader_key += 1
         st.rerun()
@@ -120,10 +127,13 @@ with st.sidebar:
     st.caption(f"{stats['documents']} docs · {stats['chunks']} chunks · dim {stats['dim']} · persisted in `{BASE.index_dir.name}/`")
     for d in store.list_documents():
         c1, c2 = st.columns([5, 1])
-        c1.markdown(f"**{d['name']}**  \n<small>{d['n_chunks']} chunks</small>", unsafe_allow_html=True)
+        c1.markdown(f"**{escape(d['name'])}**  \n{d['n_chunks']} chunks")
         if c2.button("🗑", key=f"del_{d['doc_id']}", help="Delete from index"):
             store.delete_document(d["name"])
-            (BASE.uploads_dir / d["name"]).unlink(missing_ok=True)
+            # Only remove a regular file whose resolved parent is the uploads directory.
+            upload_path = (BASE.uploads_dir / d["name"]).resolve()
+            if upload_path.parent == BASE.uploads_dir.resolve():
+                upload_path.unlink(missing_ok=True)
             st.rerun()
     if st.button("↻ Reload index from disk", use_container_width=True):
         store.reload()

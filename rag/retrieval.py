@@ -70,8 +70,13 @@ class HybridRetriever:
         if self._bm25 is None or not tokens:
             return []
         scores = self._bm25.get_scores(tokens)
-        order = np.argsort(-scores)[:k]
-        return [(self._bm25_ids[i], float(scores[i])) for i in order if scores[i] > 0]
+        if not len(scores):
+            return []
+        # Partial selection avoids sorting the entire corpus when only top-k is needed.
+        count = min(k, len(scores))
+        candidates = np.argpartition(scores, -count)[-count:] if count < len(scores) else np.arange(len(scores))
+        order = candidates[np.argsort(scores[candidates])[::-1]]
+        return [(self._bm25_ids[int(i)], float(scores[i])) for i in order if scores[i] > 0]
 
     def _dense(self, query: str, k: int) -> list[tuple[int, float]]:
         if self.store.stats()["vectors"] == 0:
@@ -87,9 +92,17 @@ class HybridRetriever:
         alpha: Optional[float] = None,
         fusion: Optional[str] = None,
     ) -> list[Hit]:
-        top_k = top_k or self.s.top_k
+        top_k = self.s.top_k if top_k is None else top_k
         alpha = self.s.alpha if alpha is None else alpha
-        fusion = fusion or self.s.fusion
+        fusion = self.s.fusion if fusion is None else fusion
+        if not isinstance(top_k, int) or top_k <= 0:
+            raise ValueError("top_k must be a positive integer.")
+        if not 0.0 <= alpha <= 1.0:
+            raise ValueError("alpha must be between 0.0 and 1.0.")
+        if fusion not in {"rrf", "weighted"}:
+            raise ValueError("fusion must be 'rrf' or 'weighted'.")
+        if not isinstance(query, str) or not query.strip():
+            raise ValueError("Query must be a non-empty string.")
         fetch_k = max(top_k * self.s.candidate_multiplier, 20)
 
         dense = self._dense(query, fetch_k) if alpha > 0 else []

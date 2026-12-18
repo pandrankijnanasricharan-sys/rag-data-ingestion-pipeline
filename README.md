@@ -18,7 +18,11 @@ A modular Retrieval-Augmented Generation (RAG) application built with **Gemini, 
 - **Grounded generation:** Gemini answers from retrieved context and uses inline source markers such as `[1]`.
 - **Document management:** list and delete indexed documents, skip unchanged files using SHA-256, and replace changed files with the same name.
 - **Two ways to use it:** Streamlit interface and command-line tools.
-- **Offline unit tests:** chunking and document-loader tests run without a Gemini API key.
+- **Offline unit tests:** chunking, document-loader, retrieval-tokenization and (when FAISS is installed) persistence tests run without a Gemini API key.
+- **Storage resilience:** SQLite is the source of truth; FAISS indexes are checked against stored chunk IDs and rebuilt when missing, corrupted or out of sync.
+- **Safer document management:** document names are validated against path traversal and control characters; uploaded display names are escaped rather than rendered as raw HTML.
+- **Input validation:** embedding dimensions, finite vector values, hashes, search parameters and document sizes are checked before persistence or retrieval.
+- **More efficient retrieval:** BM25 uses partial top-k selection rather than sorting the full corpus for every query.
 
 ## Architecture
 
@@ -335,7 +339,7 @@ Additional semantic chunking and retrieval defaults are in `rag/config.py`.
 
 ## References
 
-- Sir's repository: <https://github.com/list-tuple/Dec2026_Internship>
+- Sir's internship repository: <https://github.com/list-tuple/Dec2026_Internship>
 - Gemini API documentation: <https://ai.google.dev/gemini-api/docs>
 - FAISS documentation: <https://github.com/facebookresearch/faiss>
 - Streamlit documentation: <https://docs.streamlit.io/>

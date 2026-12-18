@@ -23,6 +23,12 @@ def _clean(text: str) -> str:
 
 def load_file(path: str | Path) -> list[Segment]:
     path = Path(path)
+    if not path.exists() or not path.is_file():
+        raise FileNotFoundError(f"Document does not exist or is not a regular file: {path}")
+    # Bound memory use for local CLI inputs as well as browser uploads.
+    max_bytes = 50 * 1024 * 1024
+    if path.stat().st_size > max_bytes:
+        raise ValueError("Document exceeds the 50 MiB ingestion limit.")
     ext = path.suffix.lower()
     if ext not in SUPPORTED_EXTENSIONS:
         raise ValueError(f"Unsupported file type '{ext}'. Supported: {sorted(SUPPORTED_EXTENSIONS)}")

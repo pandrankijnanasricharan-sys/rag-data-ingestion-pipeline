@@ -48,6 +48,14 @@ class Settings:
 
     @classmethod
     def from_env(cls) -> "Settings":
+        try:
+            embed_dim = int(os.getenv("EMBED_DIM", str(cls.embed_dim)))
+            embed_batch_size = int(os.getenv("EMBED_BATCH_SIZE", str(cls.embed_batch_size)))
+            embed_min_interval = float(os.getenv("EMBED_MIN_INTERVAL", str(cls.embed_min_interval)))
+        except ValueError as exc:
+            raise ValueError("EMBED_DIM and EMBED_BATCH_SIZE must be integers; EMBED_MIN_INTERVAL must be numeric.") from exc
+        if embed_dim <= 0 or embed_batch_size <= 0 or embed_min_interval < 0:
+            raise ValueError("EMBED_DIM and EMBED_BATCH_SIZE must be positive; EMBED_MIN_INTERVAL cannot be negative.")
         data_dir = Path(os.getenv("DATA_DIR", str(BASE_DIR / "data")))
         if not data_dir.is_absolute():
             data_dir = (BASE_DIR / data_dir).resolve()
@@ -55,8 +63,8 @@ class Settings:
             api_key=os.getenv("GEMINI_API_KEY") or os.getenv("GOOGLE_API_KEY") or "",
             embed_model=os.getenv("GEMINI_EMBED_MODEL", cls.embed_model),
             gen_model=os.getenv("GEMINI_GEN_MODEL", cls.gen_model),
-            embed_dim=int(os.getenv("EMBED_DIM", cls.embed_dim)),
-            embed_batch_size=int(os.getenv("EMBED_BATCH_SIZE", cls.embed_batch_size)),
-            embed_min_interval=float(os.getenv("EMBED_MIN_INTERVAL", cls.embed_min_interval)),
+            embed_dim=embed_dim,
+            embed_batch_size=embed_batch_size,
+            embed_min_interval=embed_min_interval,
             data_dir=data_dir,
         )
